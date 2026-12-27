@@ -1,0 +1,44 @@
+name: relais-tp
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: relais
+      POSTGRES_USER: relais
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relais -d relais"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+  backend:
+    image: ${HUB:?HUB requis}/relais-backend:${RELEASE:?RELEASE requise}
+    environment:
+      PGHOST: db
+      PGUSER: relais
+      PGDATABASE: relais
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  frontend:
+    image: ${HUB:?HUB requis}/relais-frontend:${RELEASE:?RELEASE requise}
+    ports:
+      - "127.0.0.1:8181:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 8s
+      retries: 12
+volumes:
+  data: {}
